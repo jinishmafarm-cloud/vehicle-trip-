@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, collection, query, where, getDocs,
-  addDoc, updateDoc, setDoc, deleteDoc, serverTimestamp, limit
+  addDoc, updateDoc, setDoc, deleteDoc, writeBatch, serverTimestamp, limit
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import * as XLSX from "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
 
@@ -205,59 +205,50 @@ function fillSelect(id, records, valueFn, labelFn, firstLabel = "Select") {
   if ([...select.options].some(o => o.value === old)) select.value = old;
 }
 
-function setupVehicleSearch(inputId, listId, hiddenId, records, labelFn, onSelect) {
+function setupVehicleSearch(inputId, listId, selectId, records, labelFn, onSelect) {
   const input = $(inputId);
   const list = $(listId);
-  const hidden = $(hiddenId);
-  if (!input || !list || !hidden) return;
+  const select = $(selectId);
+  if (!input || !list || !select) return;
 
-  const oldValue = hidden.value;
+  const oldValue = select.value;
   list.innerHTML = "";
-  hidden.value = "";
+  select.innerHTML = '<option value="">Select vehicle</option>';
 
   records.forEach(record => {
+    const id = String(record.id);
+    const label = String(labelFn(record));
     const option = document.createElement("option");
-    option.value = String(labelFn(record));
+    option.value = label;
+    option.label = label;
     list.appendChild(option);
+
+    const hiddenOption = document.createElement("option");
+    hiddenOption.value = id;
+    hiddenOption.textContent = label;
+    if (record._km !== undefined) hiddenOption.dataset.km = String(record._km);
+    select.appendChild(hiddenOption);
   });
 
   const previous = records.find(r => String(r.id) === oldValue);
   input.value = previous ? String(labelFn(previous)) : "";
 
-  const findMatch = () => {
-    const typed = input.value.trim().toLowerCase();
-    if (!typed) return null;
-    // Prefer exact match; otherwise accept a unique prefix match.
-    const exact = records.find(r => String(labelFn(r)).trim().toLowerCase() === typed);
-    if (exact) return exact;
-    const candidates = records.filter(r => String(vehicleNumber(r)).replace(/\s+/g, "").toLowerCase()
-      .startsWith(typed.replace(/\s+/g, "")));
-    if (candidates.length === 1) return candidates[0];
-    return records.find(r => String(labelFn(r)).toLowerCase().startsWith(typed)) || null;
-  };
-
   const sync = () => {
-    const typed = input.value.trim();
-    const match = findMatch();
-    hidden.value = match ? String(match.id) : "";
+    const typed = input.value.trim().toLowerCase();
+    const match = records.find(r => String(labelFn(r)).trim().toLowerCase() === typed)
+      || (typed ? records.find(r => String(labelFn(r)).toLowerCase().startsWith(typed)) : null);
+    select.value = match ? String(match.id) : "";
     if (onSelect) onSelect(match || null);
-    input.setCustomValidity(typed && !match ? "Choose a registered vehicle from the suggestions." : "");
+    input.setCustomValidity(typed && !match ? "Select a registered vehicle from the suggestions." : "");
   };
-
-  input.addEventListener("input", sync);
-  input.addEventListener("change", sync);
-  input.addEventListener("blur", () => {
-    sync();
-    if (input.value.trim() && !hidden.value) input.reportValidity();
-  });
-  input.addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-      input.value = "";
-      hidden.value = "";
-      if (onSelect) onSelect(null);
-      input.setCustomValidity("");
+  input.oninput = sync;
+  input.onchange = sync;
+  input.onblur = () => {
+    if (input.value.trim() && !select.value) {
+      input.setCustomValidity("Choose a registered vehicle from the suggestions.");
+      input.reportValidity();
     }
-  });
+  };
   sync();
 }
 
@@ -301,7 +292,11 @@ function initAdminUI() {
   document.querySelectorAll('#adminWorkspace input[type="date"]').forEach(el => { if (!el.value) el.value = todayISO(); });
 
   // Admin trip entry
-
+  $("adminVehicle")?.addEventListener("change", e => {
+    const option = e.target.selectedOptions[0];
+    if ($("adminOpeningKm")) $("adminOpeningKm").value = option?.dataset.km || "";
+    calculateAdminDistance();
+  });
   $("adminClosingKm")?.addEventListener("input", calculateAdminDistance);
   $("addAdminDestination")?.addEventListener("click", () => addAdminDestinationRow());
   $("adminDestinations")?.addEventListener("click", e => {
@@ -872,7 +867,6 @@ async function loadActiveTrip() {
   if ($("activeSummary")) $("activeSummary").innerHTML=`<div class="summary-item"><small>Vehicle</small><strong>${esc(activeTripData.vehicleNo)}</strong></div><div class="summary-item"><small>From</small><strong>${esc(activeTripData.from||"")}</strong></div><div class="summary-item"><small>Opening KM</small><strong>${esc(activeTripData.openingKm)}</strong></div><div class="summary-item"><small>Destination</small><strong>${esc((activeTripData.destinations||[]).join(", "))}</strong></div>`;
 }
 function bindDriverEvents() {
-
   $("requestedEmployee")?.addEventListener("change",()=>{
     const manual=$("requestedEmployee").value==="manual";
     $("manualEmployeeWrap")?.classList.toggle("hidden",!manual);
@@ -925,33 +919,85 @@ async function startDriverTrip(e) {
   } catch(error) { console.error("START TRIP ERROR",error); alert(error.message||"Unable to start trip. Check Firestore rules."); }
 }
 async function completeDriverTrip(e) {
-  e.preventDefault(); if(!activeTripId||!activeTripData)return alert("No active trip found.");
-  const closing=Number($("closingKm").value); const opening=Number(activeTripData.openingKm);
-  if(!Number.isFinite(closing)||closing<opening)return alert("Closing KM cannot be less than Opening KM.");
+  e.preventDefault();
+  if (!activeTripId || !activeTripData) return alert("No active trip found.");
+
+  const closing = Number($("closingKm")?.value);
+  const opening = Number(activeTripData.openingKm);
+  if (!Number.isFinite(closing) || closing < opening) {
+    return alert("Closing KM cannot be less than Opening KM.");
+  }
+
+  const vehicle = vehicleData.find(v =>
+    v.id === activeTripData.vehicleId ||
+    normaliseVehicle(vehicleNumber(v)) === normaliseVehicle(activeTripData.vehicleNo)
+  );
+  if (!vehicle) {
+    return alert("The vehicle record could not be found. Please contact the administrator.");
+  }
+
+  // Prevent a stale/older closing KM from overwriting a newer vehicle odometer.
+  const latestVehicleKm = vehicleCurrentKm(vehicle);
+  if (closing < latestVehicleKm) {
+    return alert(`Closing KM (${closing}) is lower than the vehicle's latest KM (${latestVehicleKm}). Please contact the administrator.`);
+  }
+
   try {
-    const tripRef=doc(db,COLLECTION.trips,activeTripId);
-    await updateDoc(tripRef,{
-      closingKm:closing,endTime:$("endTime").value,remarks:$("remarks").value||"",
-      additionalDestinations:getDriverDestinations("closingDestinationList"),distanceKm:closing-opening,
-      status:"completed",completedAt:serverTimestamp()
+    const tripRef = doc(db, COLLECTION.trips, activeTripId);
+    const vehicleRef = doc(db, COLLECTION.vehicles, vehicle.id);
+    const batch = writeBatch(db);
+
+    // Commit the trip completion and vehicle odometer together.
+    // This avoids a completed trip with an unchanged vehicle KM.
+    batch.update(tripRef, {
+      closingKm: closing,
+      endTime: $("endTime")?.value || "",
+      remarks: $("remarks")?.value || "",
+      additionalDestinations: getDriverDestinations("closingDestinationList"),
+      distanceKm: closing - opening,
+      status: "completed",
+      completedAt: serverTimestamp()
     });
-    // Trip completion is saved first. Vehicle KM is a separate protected update.
-    const vehicle=vehicleData.find(v=>v.id===activeTripData.vehicleId||normaliseVehicle(vehicleNumber(v))===normaliseVehicle(activeTripData.vehicleNo));
-    let kmUpdated=false;
-    if(vehicle && vehicle.assignedDriverUid===currentUser.uid) {
-      try {
-        await updateDoc(doc(db,COLLECTION.vehicles,vehicle.id),{currentKm:closing,lastClosingKm:closing,lastTripDate:todayISO(),updatedAt:serverTimestamp()});
-        kmUpdated=true;
-      } catch(kmError) {
-        console.error("TRIP SAVED BUT VEHICLE KM UPDATE FAILED",kmError);
-      }
-    }
-    activeTripId=null;activeTripData=null;
-    $("endTripForm")?.reset();if($("closingDestinationList"))$("closingDestinationList").innerHTML="";
-    await loadDriverLists();await loadActiveTrip();
-    alert(kmUpdated?"Trip completed. Vehicle current KM updated.":"Trip was completed and saved. Vehicle current KM was not updated; ask the administrator to reconcile it or check Vehicle update rules.");
-  } catch(error) { console.error("COMPLETE TRIP ERROR",error); alert(error.message||"Unable to complete trip. Check Firestore rules."); }
+
+    batch.update(vehicleRef, {
+      currentKm: closing,
+      lastClosingKm: closing,
+      lastTripClosingKm: closing,
+      lastTripDate: todayISO(),
+      updatedAt: serverTimestamp()
+    });
+
+    await batch.commit();
+
+    // Clear all trip-entry fields after successful completion.
+    activeTripId = null;
+    activeTripData = null;
+    $("endTripForm")?.reset();
+    $("tripForm")?.reset();
+    if ($("destinationList")) $("destinationList").innerHTML = "";
+    if ($("closingDestinationList")) $("closingDestinationList").innerHTML = "";
+    if ($("openingKm")) $("openingKm").value = "";
+    if ($("driverVehicleSearch")) $("driverVehicleSearch").value = "";
+    if ($("vehicle")) $("vehicle").value = "";
+    if ($("driverFrom")) $("driverFrom").value = "";
+    if ($("tripDate")) $("tripDate").value = todayISO();
+    if ($("startTime")) $("startTime").value = "";
+    if ($("endTime")) $("endTime").value = "";
+
+    // Reload vehicle records so the next trip receives the new current KM.
+    await loadDriverLists();
+    await loadActiveTrip();
+
+    alert(`Trip completed successfully. Vehicle current KM updated to ${closing.toLocaleString("en-IN")}. The trip form has been cleared.`);
+  } catch (error) {
+    console.error("COMPLETE TRIP / VEHICLE KM UPDATE ERROR", error);
+    const messageText = error.code === "permission-denied"
+      ? "Trip and vehicle KM were not updated. Firestore Rules must allow the assigned driver to update only the vehicle KM fields. Apply the Vehicles rule supplied with this update."
+      : (error.message || "Unable to complete trip.");
+    alert(messageText);
+  }
 }
+
 async function saveDriverFuel(e) {
   e.preventDefault();
   try {
@@ -1021,6 +1067,17 @@ async function editVehicleRecord(vehicleId) {
   const initialKm = Number(initialInput);
   if (!Number.isFinite(initialKm) || initialKm < 0) return toast("Enter a valid non-negative initial KM.", true);
 
+  const oldCurrent = vehicleCurrentKm(v);
+  const currentInput = window.prompt(
+    `Update CURRENT KM for ${vehicleNumber(v)}. This value will be used as Opening KM for the next trip:`,
+    String(oldCurrent)
+  );
+  if (currentInput === null) return;
+  const currentKm = Number(currentInput);
+  if (!Number.isFinite(currentKm) || currentKm < initialKm) {
+    return toast("Current KM must be a valid number and cannot be less than Initial KM.", true);
+  }
+
   const currentStatus = vehicleStatusLabel(v);
   const statusInput = window.prompt(
     `Enter vehicle status exactly as one of: Active, Under Maintenance, Inactive`,
@@ -1039,12 +1096,13 @@ async function editVehicleRecord(vehicleId) {
   try {
     await updateDoc(doc(db, COLLECTION.vehicles, vehicleId), {
       initialKm,
+      currentKm,
       status,
       active: status === "Active",
       updatedAt: serverTimestamp(),
       updatedBy: currentUser.uid
     });
-    toast("Vehicle initial KM and status updated.");
+    toast("Vehicle Initial KM, Current KM and status updated. Current KM will be used for the next trip.");
     await refreshAdminData();
   } catch (error) {
     console.error("VEHICLE UPDATE ERROR", error);
