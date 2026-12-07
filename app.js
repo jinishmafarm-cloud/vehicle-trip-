@@ -134,7 +134,7 @@ $("mainLoginForm")?.addEventListener("submit", async e => {
   try {
     const userId = $("mainIdentity").value.trim().toUpperCase();
     if (!/^[A-Z0-9._-]{2,40}$/.test(userId)) {
-      throw new Error("Enter a valid MAFARM User ID.");
+      throw new Error("Enter a valid User ID.");
     }
     // Firebase Email/Password Auth requires an email internally.
     // MAFARM users enter only their User ID; the matching Auth account
@@ -152,7 +152,7 @@ $("mainLoginForm")?.addEventListener("submit", async e => {
   } catch (error) {
     console.error("LOGIN ERROR", error);
     output.textContent = ["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password"].includes(error.code)
-      ? "Invalid User ID or password. Check that the Firebase Authentication account uses the MAFARM login alias."
+      ? "Invalid User ID or password. Check that the Firebase Authentication account uses the configured login alias."
       : (error.message || "Login failed.");
   } finally {
     button.disabled = false;
@@ -812,16 +812,47 @@ function renderReport() {
   const box=document.querySelector(".report-result .empty-report"); if (!box) return;
   const from=document.querySelector(".report-filters input[type=date]")?.value||"";
   const to=document.querySelectorAll(".report-filters input[type=date]")[1]?.value||"";
-  let trips=tripData.filter(t=>(!from||t.tripDate>=from)&&(!to||t.tripDate<=to));
+  const inRange = date => (!from || date >= from) && (!to || date <= to);
+  let trips=tripData.filter(t=>inRange(String(t.tripDate||"").slice(0,10)));
   let title="Report Preview", rows=[];
-  if (currentReportType==="driver") { title="Driver-wise Report"; rows=trips.map(t=>({Driver:t.driverName,Vehicle:t.vehicleNo,Date:t.tripDate,KM:t.distanceKm||0,Status:t.status})); }
-  else if (currentReportType==="vehicle") { title="Vehicle-wise Report"; rows=trips.map(t=>({Vehicle:t.vehicleNo,Date:t.tripDate,Driver:t.driverName,OpeningKM:t.openingKm,ClosingKM:t.closingKm,Distance:t.distanceKm})); }
-  else if (currentReportType==="fuel") { title="Fuel Report"; rows=fuelData.filter(f=>(!from||(f.fuelDate||f.date)>=from)&&(!to||(f.fuelDate||f.date)<=to)).map(f=>({Date:f.fuelDate||f.date,Vehicle:f.vehicleNo,Driver:f.driverName,Litres:f.litres,Amount:f.amount,KM:f.km??f.odometerKm})); }
-  else if (currentReportType==="efficiency") { title="Driver-wise Efficiency"; rows=trips.map(t=>({Driver:t.driverName,Vehicle:t.vehicleNo,DistanceKM:t.distanceKm||0})); }
+  const distanceOf = t => {
+    const stored=Number(t.distanceKm);
+    if(Number.isFinite(stored)&&t.distanceKm!==undefined&&t.distanceKm!==null)return stored;
+    const opening=Number(t.openingKm), closing=Number(t.closingKm);
+    return Number.isFinite(opening)&&Number.isFinite(closing)?closing-opening:0;
+  };
+  const sortedTrips = [...trips].sort((a,b)=>String(a.tripDate||"").localeCompare(String(b.tripDate||"")));
+  if (currentReportType==="driver") {
+    title="Driver-wise Detailed Trip Report";
+    rows=sortedTrips.map(t=>({"Trip ID":t.id,"Date":t.tripDate||"","Driver":t.driverName||"","Vehicle":t.vehicleNo||"","Department":t.department||"","From":t.from||"","Destinations":tripDestinationText(t),"Purpose":t.purpose||"","Requested Employee":t.requestedEmployee||"","Start Time":t.startTime||"","End Time":t.endTime||"","Opening KM":t.openingKm??"","Closing KM":t.closingKm??"","Distance KM":distanceOf(t),"Status":t.status||"","Remarks":t.remarks||""}));
+  }
+  else if (currentReportType==="vehicle") {
+    title="Vehicle-wise Detailed Trip Report";
+    rows=sortedTrips.map(t=>({"Trip ID":t.id,"Date":t.tripDate||"","Vehicle":t.vehicleNo||"","Driver":t.driverName||"","Department":t.department||"","From":t.from||"","Destinations":tripDestinationText(t),"Purpose":t.purpose||"","Start Time":t.startTime||"","End Time":t.endTime||"","Opening KM":t.openingKm??"","Closing KM":t.closingKm??"","Distance KM":distanceOf(t),"Status":t.status||"","Remarks":t.remarks||""}));
+  }
+  else if (currentReportType==="fuel") { title="Fuel Report"; rows=fuelData.filter(f=>inRange(String(f.fuelDate||f.date||"").slice(0,10))).map(f=>({Date:f.fuelDate||f.date,Vehicle:f.vehicleNo,Driver:f.driverName,Litres:f.litres,Amount:f.amount,KM:f.km??f.odometerKm})); }
+  else if (currentReportType==="efficiency") {
+    title="Automated Fuel Efficiency (Estimated KM/L)";
+    const fuelByVehicle=new Map();
+    for (const f of fuelData) { const key=String(f.vehicleId||normaliseVehicle(f.vehicleNo)); if(!key)continue; if(!fuelByVehicle.has(key))fuelByVehicle.set(key,[]); fuelByVehicle.get(key).push(f); }
+    rows=[];
+    for (const entries of fuelByVehicle.values()) {
+      entries.sort((a,b)=>Number(a.km??a.odometerKm??0)-Number(b.km??b.odometerKm??0));
+      for(let i=1;i<entries.length;i++) {
+        const prev=entries[i-1], f=entries[i], date=String(f.fuelDate||f.date||"").slice(0,10);
+        const previousKm=Number(prev.km??prev.odometerKm), currentKm=Number(f.km??f.odometerKm), litres=Number(f.litres??f.quantity);
+        const distance=currentKm-previousKm;
+        if(!inRange(date)||!Number.isFinite(distance)||distance<=0||!Number.isFinite(litres)||litres<=0)continue;
+        rows.push({Date:date,Vehicle:f.vehicleNo||prev.vehicleNo||"",Driver:f.driverName||"",PreviousFuelDate:prev.fuelDate||prev.date||"",PreviousKM:previousKm,CurrentKM:currentKm,"Distance Since Previous Fuel (KM)":distance,"Fuel Added (L)":litres,"Estimated Efficiency (KM/L)":Number((distance/litres).toFixed(2))});
+      }
+    }
+    rows.sort((a,b)=>String(a.Date).localeCompare(String(b.Date)));
+  }
   if ($("reportTitle")) $("reportTitle").textContent=title;
   if (!currentReportType) { box.innerHTML="<i data-lucide=\"chart-no-axes-combined\"></i><b>Select a report above</b><small>Choose a report to view Firestore data.</small>"; return; }
-  box.innerHTML=rows.length?`<div class="table-scroll"><table><thead><tr>${Object.keys(rows[0]).map(k=>`<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${Object.values(r).map(v=>`<td>${esc(v??"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div><button type="button" class="btn light" id="exportReportBtn">Export Excel</button>`:`<b>No records found for this report.</b>`;
-  $("exportReportBtn")?.addEventListener("click",()=>{const ws=XLSX.utils.json_to_sheet(rows);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Report");XLSX.writeFile(wb,`${currentReportType}_report.xlsx`);});
+  const note=currentReportType==="efficiency"?"Efficiency uses the change between consecutive fuel odometer readings divided by litres in the later fuel entry. It is an estimate and requires valid odometer readings for the vehicle.":"Detailed trip rows include trip, driver, vehicle, route, timing and kilometre fields.";
+  box.innerHTML=rows.length?`<p class="hint">${esc(note)}</p><div class="table-scroll"><table><thead><tr>${Object.keys(rows[0]).map(k=>`<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${Object.values(r).map(v=>`<td>${esc(v??"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div><button type="button" class="btn light" id="exportReportBtn">Download Detailed Excel</button>`:`<b>${currentReportType==="efficiency"?"No valid consecutive fuel odometer readings found for this period.":"No records found for this report."}</b>`;
+  $("exportReportBtn")?.addEventListener("click",()=>{const ws=XLSX.utils.json_to_sheet(rows);ws["!cols"]=Object.keys(rows[0]||{}).map(k=>({wch:Math.max(14,Math.min(36,k.length+4))}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Report");XLSX.writeFile(wb,`vehicle_trips_${currentReportType}_report_${todayISO()}.xlsx`);});
 }
 
 /* ---------------- DRIVER WORKSPACE ---------------- */
