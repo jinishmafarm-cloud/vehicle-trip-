@@ -1,9 +1,9 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MAFARM Vehicle Trip Management</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script src="https://unpkg.com/lucide@latest"></script><link rel="stylesheet" href="style.css"></head><body><div id="loginPage" class="login-shell">
-<section class="login-brand"><div class="brand-mark">✦ MAFARM</div><div><h1>Vehicle Trip<br>Management System</h1><p>Secure vehicle operations, trip records and fuel management.</p></div><small>Manappuram Agro Farms Limited</small></section>
-<section class="login-panel"><h2>Welcome back</h2><p>Sign in using your MAFARM User ID and password.</p><form id="mainLoginForm"><label>MAFARM User ID</label><input id="mainIdentity" required autocomplete="username" autocapitalize="characters" placeholder="Enter your User ID"><label>Password</label><input id="mainPassword" type="password" required autocomplete="current-password" placeholder="Enter password"><button type="submit" id="mainLoginBtn">Sign in</button><p id="mainLoginMessage" aria-live="polite"></p></form></section></div><div id="adminWorkspace" class="role-workspace" style="display:none">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vehicle Trips System</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><script src="https://unpkg.com/lucide@latest"></script><link rel="stylesheet" href="style.css"></head><body><div id="loginPage" class="login-shell">
+<section class="login-brand"><div class="brand-mark">✦ Vehicle Trips System</div><div><h1>Vehicle Trip<br>Management System</h1><p>Secure vehicle operations, trip records and fuel management.</p></div><small>Vehicle Trips System</small></section>
+<section class="login-panel"><h2>Welcome back</h2><p>Sign in using your User ID and password.</p><form id="mainLoginForm"><label>User ID</label><input id="mainIdentity" required autocomplete="username" autocapitalize="characters" placeholder="Enter your User ID"><label>Password</label><input id="mainPassword" type="password" required autocomplete="current-password" placeholder="Enter password"><button type="submit" id="mainLoginBtn">Sign in</button><p id="mainLoginMessage" aria-live="polite"></p></form></section></div><div id="adminWorkspace" class="role-workspace" style="display:none">
 <div class="layout">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><span class="leaf">✦</span><span>MAFARM</span></div>
+  <div class="brand"><span class="leaf">✦</span><span>Vehicle Trips System</span></div>
   <div class="nav-scroll">
     <div class="nav-caption">MAIN MENU</div>
     <button class="nav-link active" data-page="dashboard"><i data-lucide="layout-dashboard"></i>Dashboard</button>
@@ -22,7 +22,7 @@
     <button class="nav-link" data-page="bulk-upload"><i data-lucide="cloud-upload"></i>Bulk Upload</button>
     <button class="nav-link" data-page="settings"><i data-lucide="settings"></i>Settings</button>
   </div>
-  <div class="side-foot">MAFARM Operations<br><small>Vehicle Management Portal</small></div>
+  <div class="side-foot">Vehicle Trips System<br><small>Vehicle Management Portal</small></div>
 </aside>
 
 <main class="main">
@@ -127,7 +127,7 @@
     <div class="field"><label>User ID <b>*</b></label><input id="newUserId" required placeholder="e.g. DRIVER1"><small class="login-alias-hint" id="newUserAliasHint">Login alias will be generated from this User ID.</small></div>
     <div class="field"><label>Employee Name <b>*</b></label><input id="newUserName" required placeholder="Full name"></div>
     <div class="field"><label>Role <b>*</b></label><select id="newUserRole" required><option value="">Select role</option><option value="Driver">Driver</option><option value="Admin">Admin</option><option value="User">User</option></select></div>
-    <div class="field"><label>Email <b>*</b></label><input id="newUserEmail" type="email" required placeholder="name@mafarm.in"></div>
+    <div class="field"><label>Email <b>*</b></label><input id="newUserEmail" type="email" required placeholder="name@example.com"></div>
     <div class="field"><label>Firebase Authentication UID <b>*</b></label><input id="newUserUid" required placeholder="Paste UID from Firebase Authentication"></div>
     <div class="field"><label>Mobile Number</label><input id="newUserMobile" type="tel" placeholder="Mobile number"></div>
     <div class="field"><label>Department</label><select id="newUserDepartment"><option value="">Select department</option><option>Operations</option><option>Farm</option><option>Retail</option><option>Restaurant</option><option>VAP</option><option>Head Office</option></select></div>
@@ -244,7 +244,7 @@
   <button class="report-card" data-report="fuel"><span class="report-icon amber"><i data-lucide="fuel"></i></span><b>Fuel Report</b><small>Fuel quantity, amount, rate and consumption.</small><i data-lucide="arrow-up-right"></i></button>
   <button class="report-card" data-report="efficiency"><span class="report-icon purple"><i data-lucide="gauge"></i></span><b>Driver-wise Efficiency</b><small>Distance travelled divided by fuel consumed.</small><i data-lucide="arrow-up-right"></i></button>
  </div>
- <section class="card report-result"><div class="card-title"><h2 id="reportTitle">Report Preview</h2><button class="btn light">Export Excel</button></div><div class="report-filters"><div class="field"><label>From Date</label><input type="date"></div><div class="field"><label>To Date</label><input type="date"></div><div class="field"><label>Department</label><select><option>All Departments</option><option>Farm</option><option>Retail</option><option>Restaurant</option></select></div><div class="field"><label>Driver / Vehicle</label><select><option>All</option></select></div><button class="btn primary" id="applyReport">Apply Filters</button></div><div class="empty-report"><i data-lucide="chart-no-axes-combined"></i><b>Select a report above</b><small>Report calculations and charts will be connected to Firestore records.</small></div></section>
+ <section class="card report-result"><div class="card-title"><h2 id="reportTitle">Report Preview</h2></div><div class="report-filters"><div class="field"><label>From Date</label><input type="date"></div><div class="field"><label>To Date</label><input type="date"></div><div class="field"><label>Department</label><select><option>All Departments</option><option>Farm</option><option>Retail</option><option>Restaurant</option></select></div><div class="field"><label>Driver / Vehicle</label><select><option>All</option></select></div><button class="btn primary" id="applyReport">Apply Filters</button></div><div class="empty-report"><i data-lucide="chart-no-axes-combined"></i><b>Select a report above</b><small>Choose a report above to view records and download the detailed results.</small></div></section>
 </section>
 
 <!-- BULK UPLOAD -->
@@ -258,8 +258,8 @@
  <section class="card import-steps"><div class="card-title"><h2><i data-lucide="list-checks"></i> Bulk Upload Process</h2></div><div class="steps"><div><b>01</b><strong>Download template</strong><small>Use the correct column format.</small></div><div><b>02</b><strong>Fill records</strong><small>Complete mandatory fields and unique IDs.</small></div><div><b>03</b><strong>Validate file</strong><small>Check duplicates and missing values.</small></div><div><b>04</b><strong>Import records</strong><small>Confirm before writing to Firestore.</small></div></div><p class="warning"><i data-lucide="shield-alert"></i> This frontend preview only selects files. Actual validation and import will be added during Firebase integration.</p></section>
 </section>
 
-<section class="page" id="page-settings"><div class="page-head"><div><div class="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>Manage departments, roles and application preferences.</p></div></div><div class="card form-card"><div class="card-title"><h2><i data-lucide="settings"></i> System Settings</h2></div><div class="form-grid"><div class="field"><label>Company Name</label><input value="Manappuram Agro Farms Limited"></div><div class="field"><label>Default KM Unit</label><select><option>Kilometres (KM)</option></select></div><div class="field"><label>Trip ID Prefix</label><input value="TRP"></div><div class="field"><label>Default Time Format</label><select><option>12 Hour</option><option>24 Hour</option></select></div></div><p class="hint">User roles and department permissions must be enforced in Firebase Security Rules, not only in this interface.</p></div></section>
-<footer>© MAFARM · Vehicle Trip Management System <span>Admin Interface Preview</span></footer>
+<section class="page" id="page-settings"><div class="page-head"><div><div class="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>Manage departments, roles and application preferences.</p></div></div><div class="card form-card"><div class="card-title"><h2><i data-lucide="settings"></i> System Settings</h2></div><div class="form-grid"><div class="field"><label>System Name</label><input value="Vehicle Trips System"></div><div class="field"><label>Default KM Unit</label><select><option>Kilometres (KM)</option></select></div><div class="field"><label>Trip ID Prefix</label><input value="TRP"></div><div class="field"><label>Default Time Format</label><select><option>12 Hour</option><option>24 Hour</option></select></div></div><p class="hint">User roles and department permissions must be enforced in Firebase Security Rules, not only in this interface.</p></div></section>
+<footer>© Vehicle Trips System <span>Admin Interface Preview</span></footer>
 </div>
 </main>
 </div>
@@ -267,7 +267,7 @@
 
 </div><div id="driverWorkspace" class="role-workspace" style="display:none"><main id="appPage" class="app hidden">
     <header class="topbar">
-      <div class="brand-inline">🌿 <strong>MAFARM</strong><span>Vehicle Trip Management</span></div>
+      <div class="brand-inline">🌿 <strong>Vehicle Trips System</strong><span>Vehicle Trip Management</span></div>
       <div class="user-area"><span id="loggedUser">Driver</span><button id="logoutBtn" class="logout">Logout ↗</button></div>
     </header>
     <div class="app-body">
