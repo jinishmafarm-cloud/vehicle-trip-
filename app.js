@@ -290,6 +290,7 @@ function initAdminUI() {
   $("menuBtn")?.addEventListener("click", () => $("sidebar")?.classList.toggle("open"));
   if ($("today")) $("today").textContent = new Intl.DateTimeFormat("en-IN", {day:"2-digit",month:"short",year:"numeric"}).format(new Date());
   document.querySelectorAll('#adminWorkspace input[type="date"]').forEach(el => { if (!el.value) el.value = todayISO(); });
+  ["reportFromDate","reportToDate","fuelRegisterFrom","fuelRegisterTo"].forEach(id=>{if($(id))$(id).value="";});
 
   // Admin trip entry
   $("adminVehicle")?.addEventListener("change", e => {
@@ -317,6 +318,9 @@ function initAdminUI() {
   // Employee form uses explicit IDs added in index.html
   $("employeeForm")?.addEventListener("submit", saveEmployee);
   $("fuelEntryForm")?.addEventListener("submit", saveAdminFuel);
+  $("applyFuelRegisterFilters")?.addEventListener("click", renderFuelTable);
+  $("fuelRegisterSearch")?.addEventListener("input", renderFuelTable);
+  $("exportFuelRegisterBtn")?.addEventListener("click", exportFuelRegisterExcel);
   $("managedUserForm")?.addEventListener("submit", saveManagedUser);
   $("refreshUsersBtn")?.addEventListener("click", loadUsers);
 
@@ -588,7 +592,27 @@ async function refreshAdminData() {
   tripData = results.Trips; vehicleData = results.Vehicles; employeeData = results.Employees; userData = results.User; fuelData = results.Fuel;
   driverData = userData.filter(u => String(val(u,["Role","role"],"")).toLowerCase() === "driver" && activeRecord(u)).map(u => ({...u,name:val(u,["Name","name","employeeName"],"Driver")}));
   populateCommonSelects();
+  populateReportAndFuelFilters();
   renderVehicleRegister(); renderEmployeeTable(); renderDriverTable(); renderUserTable(); renderTripTables(); renderFuelTable(); updateDashboardKpis();
+}
+
+function setFilterOptions(id, values, firstLabel) {
+  const select=$(id); if(!select)return;
+  const previous=select.value;
+  select.innerHTML="";
+  const first=document.createElement("option"); first.value=""; first.textContent=firstLabel; select.appendChild(first);
+  [...new Set(values.map(v=>String(v||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).forEach(value=>{
+    const option=document.createElement("option"); option.value=value; option.textContent=value; select.appendChild(option);
+  });
+  if([...select.options].some(option=>option.value===previous))select.value=previous;
+}
+function populateReportAndFuelFilters() {
+  const tripDrivers=tripData.map(t=>t.driverName), fuelDrivers=fuelData.map(f=>f.driverName), masterDrivers=driverData.map(d=>d.name||d.id);
+  const tripVehicles=tripData.map(t=>t.vehicleNo), fuelVehicles=fuelData.map(f=>f.vehicleNo), masterVehicles=vehicleData.map(vehicleNumber);
+  setFilterOptions("reportDriverFilter",[...tripDrivers,...fuelDrivers,...masterDrivers],"All drivers");
+  setFilterOptions("reportVehicleFilter",[...tripVehicles,...fuelVehicles,...masterVehicles],"All vehicles");
+  setFilterOptions("fuelRegisterDriver",[...fuelDrivers,...masterDrivers],"All drivers");
+  setFilterOptions("fuelRegisterVehicle",[...fuelVehicles,...masterVehicles],"All vehicles");
 }
 
 async function saveManagedUser(event) {
@@ -732,7 +756,32 @@ function renderFuelTable() {
   const recentBody = $("fuelRecentBody");
   if (recentBody) recentBody.innerHTML = sortedFuel.slice(0,8).map(f=>`<tr><td>${esc(f.fuelDate||f.date||"")}</td><td>${esc(f.vehicleNo||"")}</td><td>${esc(f.km??f.odometerKm??"")}</td><td>${esc(f.litres??"")}</td><td>${esc(f.amount??"")}</td></tr>`).join("") || `<tr><td colspan="5">No fuel entries found.</td></tr>`;
   const body = $("fuelRegisterBody"); if (!body) return;
-  body.innerHTML = sortedFuel.map((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)).map(f=>`<tr><td>${esc(f.fuelDate||f.date||"")}</td><td>${esc(f.vehicleNo||"")}</td><td>${esc(f.driverName||"")}</td><td>${esc(f.km??f.odometerKm??"")}</td><td>${esc(f.litres??"")}</td><td>${esc(f.amount??"")}</td><td>${esc(f.station||"")}</td><td>${esc(f.billNo||"")}</td></tr>`).join("") || `<tr><td colspan="8">No fuel records found.</td></tr>`;
+  const from=$("fuelRegisterFrom")?.value||"", to=$("fuelRegisterTo")?.value||"";
+  const vehicle=$("fuelRegisterVehicle")?.value||"", driver=$("fuelRegisterDriver")?.value||"";
+  const search=($("fuelRegisterSearch")?.value||"").trim().toLowerCase();
+  const rows=sortedFuel.filter(f=>{
+    const date=String(f.fuelDate||f.date||"").slice(0,10);
+    const haystack=[f.vehicleNo,f.driverName,f.billNo,f.station,f.remarks].join(" ").toLowerCase();
+    return (!from||date>=from)&&(!to||date<=to)&&(!vehicle||String(f.vehicleNo||"")===vehicle)&&(!driver||String(f.driverName||"")===driver)&&(!search||haystack.includes(search));
+  });
+  body.innerHTML=rows.map(f=>`<tr><td>${esc(f.fuelDate||f.date||"")}</td><td>${esc(f.vehicleNo||"")}</td><td>${esc(f.driverName||"")}</td><td>${esc(f.km??f.odometerKm??"")}</td><td>${esc(f.litres??"")}</td><td>${esc(f.amount??"")}</td><td>${esc(f.station||"")}</td><td>${esc(f.billNo||"")}</td></tr>`).join("")||`<tr><td colspan="8">No fuel records match these filters.</td></tr>`;
+}
+function filteredFuelRegisterRows() {
+  const from=$("fuelRegisterFrom")?.value||"", to=$("fuelRegisterTo")?.value||"";
+  const vehicle=$("fuelRegisterVehicle")?.value||"", driver=$("fuelRegisterDriver")?.value||"";
+  const search=($("fuelRegisterSearch")?.value||"").trim().toLowerCase();
+  return [...fuelData].filter(f=>{
+    const date=String(f.fuelDate||f.date||"").slice(0,10);
+    const haystack=[f.vehicleNo,f.driverName,f.billNo,f.station,f.remarks].join(" ").toLowerCase();
+    return (!from||date>=from)&&(!to||date<=to)&&(!vehicle||String(f.vehicleNo||"")===vehicle)&&(!driver||String(f.driverName||"")===driver)&&(!search||haystack.includes(search));
+  }).sort((a,b)=>String(b.fuelDate||b.date||"").localeCompare(String(a.fuelDate||a.date||"")));
+}
+function exportFuelRegisterExcel() {
+  const rows=filteredFuelRegisterRows().map(f=>({Date:f.fuelDate||f.date||"",Vehicle:f.vehicleNo||"",Driver:f.driverName||"",KM:f.km??f.odometerKm??"",Litres:f.litres??f.quantity??"",Amount:f.amount??"",Rate:f.rate??"",Station:f.station||"",BillNo:f.billNo||"",Remarks:f.remarks||""}));
+  if(!rows.length)return toast("No fuel records match the selected filters.",true);
+  const ws=XLSX.utils.json_to_sheet(rows), wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,"Fuel Register");
+  XLSX.writeFile(wb,`vehicle_trips_fuel_register_${todayISO()}.xlsx`);
 }
 function updateDashboardKpis() {
   const today = todayISO();
@@ -810,10 +859,14 @@ async function saveAdminFuel(e) {
 /* ---------------- REPORTS ---------------- */
 function renderReport() {
   const box=document.querySelector(".report-result .empty-report"); if (!box) return;
-  const from=document.querySelector(".report-filters input[type=date]")?.value||"";
-  const to=document.querySelectorAll(".report-filters input[type=date]")[1]?.value||"";
+  const from=$("reportFromDate")?.value||"";
+  const to=$("reportToDate")?.value||"";
+  const driverFilter=$("reportDriverFilter")?.value||"";
+  const vehicleFilter=$("reportVehicleFilter")?.value||"";
+  const departmentFilter=$("reportDepartmentFilter")?.value||"";
   const inRange = date => (!from || date >= from) && (!to || date <= to);
-  let trips=tripData.filter(t=>inRange(String(t.tripDate||"").slice(0,10)));
+  const tripMatches=t=>inRange(String(t.tripDate||"").slice(0,10))&&(!driverFilter||String(t.driverName||"")===driverFilter)&&(!vehicleFilter||String(t.vehicleNo||"")===vehicleFilter)&&(!departmentFilter||String(t.department||"").toLowerCase()===departmentFilter.toLowerCase());
+  let trips=tripData.filter(tripMatches);
   let title="Report Preview", rows=[];
   const distanceOf = t => {
     const stored=Number(t.distanceKm);
@@ -830,7 +883,7 @@ function renderReport() {
     title="Vehicle-wise Detailed Trip Report";
     rows=sortedTrips.map(t=>({"Trip ID":t.id,"Date":t.tripDate||"","Vehicle":t.vehicleNo||"","Driver":t.driverName||"","Department":t.department||"","From":t.from||"","Destinations":tripDestinationText(t),"Purpose":t.purpose||"","Start Time":t.startTime||"","End Time":t.endTime||"","Opening KM":t.openingKm??"","Closing KM":t.closingKm??"","Distance KM":distanceOf(t),"Status":t.status||"","Remarks":t.remarks||""}));
   }
-  else if (currentReportType==="fuel") { title="Fuel Report"; rows=fuelData.filter(f=>inRange(String(f.fuelDate||f.date||"").slice(0,10))).map(f=>({Date:f.fuelDate||f.date,Vehicle:f.vehicleNo,Driver:f.driverName,Litres:f.litres,Amount:f.amount,KM:f.km??f.odometerKm})); }
+  else if (currentReportType==="fuel") { title="Fuel Report"; rows=fuelData.filter(f=>inRange(String(f.fuelDate||f.date||"").slice(0,10))&&(!driverFilter||String(f.driverName||"")===driverFilter)&&(!vehicleFilter||String(f.vehicleNo||"")===vehicleFilter)).map(f=>({Date:f.fuelDate||f.date,Vehicle:f.vehicleNo,Driver:f.driverName,Litres:f.litres,Amount:f.amount,KM:f.km??f.odometerKm})); }
   else if (currentReportType==="efficiency") {
     title="Automated Fuel Efficiency (Estimated KM/L)";
     const fuelByVehicle=new Map();
@@ -842,7 +895,7 @@ function renderReport() {
         const prev=entries[i-1], f=entries[i], date=String(f.fuelDate||f.date||"").slice(0,10);
         const previousKm=Number(prev.km??prev.odometerKm), currentKm=Number(f.km??f.odometerKm), litres=Number(f.litres??f.quantity);
         const distance=currentKm-previousKm;
-        if(!inRange(date)||!Number.isFinite(distance)||distance<=0||!Number.isFinite(litres)||litres<=0)continue;
+        if(!inRange(date)|| (driverFilter&&String(f.driverName||"")!==driverFilter)||(vehicleFilter&&String(f.vehicleNo||"")!==vehicleFilter)||!Number.isFinite(distance)||distance<=0||!Number.isFinite(litres)||litres<=0)continue;
         rows.push({Date:date,Vehicle:f.vehicleNo||prev.vehicleNo||"",Driver:f.driverName||"",PreviousFuelDate:prev.fuelDate||prev.date||"",PreviousKM:previousKm,CurrentKM:currentKm,"Distance Since Previous Fuel (KM)":distance,"Fuel Added (L)":litres,"Estimated Efficiency (KM/L)":Number((distance/litres).toFixed(2))});
       }
     }
@@ -852,7 +905,7 @@ function renderReport() {
   if (!currentReportType) { box.innerHTML="<i data-lucide=\"chart-no-axes-combined\"></i><b>Select a report above</b><small>Choose a report to view Firestore data.</small>"; return; }
   const note=currentReportType==="efficiency"?"Efficiency uses the change between consecutive fuel odometer readings divided by litres in the later fuel entry. It is an estimate and requires valid odometer readings for the vehicle.":"Detailed trip rows include trip, driver, vehicle, route, timing and kilometre fields.";
   box.innerHTML=rows.length?`<p class="hint">${esc(note)}</p><div class="table-scroll"><table><thead><tr>${Object.keys(rows[0]).map(k=>`<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${Object.values(r).map(v=>`<td>${esc(v??"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div><button type="button" class="btn light" id="exportReportBtn">Download Detailed Excel</button>`:`<b>${currentReportType==="efficiency"?"No valid consecutive fuel odometer readings found for this period.":"No records found for this report."}</b>`;
-  $("exportReportBtn")?.addEventListener("click",()=>{const ws=XLSX.utils.json_to_sheet(rows);ws["!cols"]=Object.keys(rows[0]||{}).map(k=>({wch:Math.max(14,Math.min(36,k.length+4))}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Report");XLSX.writeFile(wb,`vehicle_trips_${currentReportType}_report_${todayISO()}.xlsx`);});
+  $("exportReportBtn")?.addEventListener("click",()=>{const ws=XLSX.utils.json_to_sheet(rows);ws["!cols"]=Object.keys(rows[0]||{}).map(k=>({wch:Math.max(14,Math.min(36,k.length+4))}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Report");const key=`${driverFilter||"all_drivers"}_${vehicleFilter||"all_vehicles"}`;const safeKey=key.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");XLSX.writeFile(wb,`vehicle_trips_${currentReportType}_${safeKey}_${todayISO()}.xlsx`);});
 }
 
 /* ---------------- DRIVER WORKSPACE ---------------- */
