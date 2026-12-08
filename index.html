@@ -19,6 +19,7 @@
     <button class="nav-link" data-page="fuel-register"><i data-lucide="receipt-text"></i>Fuel Register</button>
     <div class="nav-caption">REPORTS & DATA</div>
     <button class="nav-link" data-page="reports"><i data-lucide="chart-no-axes-combined"></i>Reports</button>
+    <button class="nav-link" data-page="billing"><i data-lucide="receipt"></i>Billing</button>
     <button class="nav-link" data-page="bulk-upload"><i data-lucide="cloud-upload"></i>Bulk Upload</button>
     <button class="nav-link" data-page="settings"><i data-lucide="settings"></i>Settings</button>
   </div>
@@ -258,6 +259,18 @@
  <section class="card import-steps"><div class="card-title"><h2><i data-lucide="list-checks"></i> Bulk Upload Process</h2></div><div class="steps"><div><b>01</b><strong>Download template</strong><small>Use the correct column format.</small></div><div><b>02</b><strong>Fill records</strong><small>Complete mandatory fields and unique IDs.</small></div><div><b>03</b><strong>Validate file</strong><small>Check duplicates and missing values.</small></div><div><b>04</b><strong>Import records</strong><small>Confirm before writing to Firestore.</small></div></div><p class="warning"><i data-lucide="shield-alert"></i> This frontend preview only selects files. Actual validation and import will be added during Firebase integration.</p></section>
 </section>
 
+<section class="page" id="page-billing">
+ <div class="page-head"><div><div class="eyebrow">SUBSCRIPTION BILLING</div><h1>Monthly Billing</h1><p>Track the fixed monthly software fee and payment status.</p></div><span class="page-badge">₹3,000 / month</span></div>
+ <form id="billingForm" class="card form-card"><div class="card-title"><h2><i data-lucide="receipt"></i> Record Monthly Payment</h2><span>Fixed charge: ₹3,000 per month</span></div><div class="form-grid">
+  <div class="field"><label>Customer / Account <b>*</b></label><input id="billingAccount" required placeholder="Customer or account name"></div>
+  <div class="field"><label>Billing Month <b>*</b></label><input id="billingMonth" type="month" required></div>
+  <div class="field"><label>Monthly Charge</label><input value="₹3,000" readonly></div>
+  <div class="field"><label>Payment Status</label><select id="billingStatus"><option value="Unpaid">Unpaid</option><option value="Paid">Paid</option></select></div>
+  <div class="field"><label>Payment Date</label><input id="billingPaidDate" type="date"></div>
+  <div class="field"><label>Payment Reference</label><input id="billingReference" placeholder="Transaction / receipt number"></div>
+ </div><div class="form-footer"><span>Billing is a fixed monthly amount. Vehicle and user counts do not change the charge.</span><button class="btn primary" type="submit"><i data-lucide="save"></i> Save Billing Record</button></div><p id="billingMessage" class="form-message" aria-live="polite"></p></form>
+ <section class="card" style="margin-top:14px"><div class="card-title"><h2><i data-lucide="history"></i> Billing History</h2><button type="button" class="outline-btn" id="refreshBillingBtn">Refresh</button></div><div class="table-scroll"><table><thead><tr><th>Billing Month</th><th>Customer / Account</th><th>Amount</th><th>Status</th><th>Payment Date</th><th>Reference</th><th>Updated</th></tr></thead><tbody id="billingHistoryBody"><tr><td colspan="7">No billing records found.</td></tr></tbody></table></div></section>
+</section>
 <section class="page" id="page-settings"><div class="page-head"><div><div class="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>Manage departments, roles and application preferences.</p></div></div><div class="card form-card"><div class="card-title"><h2><i data-lucide="settings"></i> System Settings</h2></div><div class="form-grid"><div class="field"><label>System Name</label><input value="Vehicle Trips System"></div><div class="field"><label>Default KM Unit</label><select><option>Kilometres (KM)</option></select></div><div class="field"><label>Trip ID Prefix</label><input value="TRP"></div><div class="field"><label>Default Time Format</label><select><option>12 Hour</option><option>24 Hour</option></select></div></div><p class="hint">User roles and department permissions must be enforced in Firebase Security Rules, not only in this interface.</p></div></section>
 <footer>© Vehicle Trips System <span>Admin Interface Preview</span></footer>
 </div>
