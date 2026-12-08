@@ -38,6 +38,7 @@ let userData = [];
 let tripData = [];
 let fuelData = [];
 let driverData = [];
+let billingData = [];
 let activeTripId = null;
 let activeTripData = null;
 let vehicleImportRows = [];
@@ -45,7 +46,7 @@ let currentReportType = "";
 let adminInitialised = false;
 let driverInitialised = false;
 
-const COLLECTION = { users: "User", vehicles: "Vehicles", employees: "Employees", trips: "Trips", fuel: "Fuel" };
+const COLLECTION = { users: "User", vehicles: "Vehicles", employees: "Employees", trips: "Trips", fuel: "Fuel", billing: "Billing" };
 
 function val(obj, keys, fallback = "") {
   for (const key of keys) if (obj && obj[key] !== undefined && obj[key] !== null) return obj[key];
@@ -291,6 +292,7 @@ function initAdminUI() {
   if ($("today")) $("today").textContent = new Intl.DateTimeFormat("en-IN", {day:"2-digit",month:"short",year:"numeric"}).format(new Date());
   document.querySelectorAll('#adminWorkspace input[type="date"]').forEach(el => { if (!el.value) el.value = todayISO(); });
   ["reportFromDate","reportToDate","fuelRegisterFrom","fuelRegisterTo"].forEach(id=>{if($(id))$(id).value="";});
+  if($("billingMonth")&&!$("billingMonth").value)$("billingMonth").value=todayISO().slice(0,7);
 
   // Admin trip entry
   $("adminVehicle")?.addEventListener("change", e => {
@@ -318,6 +320,8 @@ function initAdminUI() {
   // Employee form uses explicit IDs added in index.html
   $("employeeForm")?.addEventListener("submit", saveEmployee);
   $("fuelEntryForm")?.addEventListener("submit", saveAdminFuel);
+  $("billingForm")?.addEventListener("submit", saveBillingRecord);
+  $("refreshBillingBtn")?.addEventListener("click", async()=>{await refreshAdminData();message("billingMessage","Billing history refreshed.");});
   $("applyFuelRegisterFilters")?.addEventListener("click", renderFuelTable);
   $("fuelRegisterSearch")?.addEventListener("input", renderFuelTable);
   $("exportFuelRegisterBtn")?.addEventListener("click", exportFuelRegisterExcel);
@@ -583,17 +587,45 @@ function filterVehicleRows() {
 /* ---------------- ADMIN DATA / TABLES ---------------- */
 async function refreshAdminData() {
   if (!currentUser || !isAdmin()) return;
-  const names = [COLLECTION.trips,COLLECTION.vehicles,COLLECTION.employees,COLLECTION.users,COLLECTION.fuel];
+  const names = [COLLECTION.trips,COLLECTION.vehicles,COLLECTION.employees,COLLECTION.users,COLLECTION.fuel,COLLECTION.billing];
   const results = {};
   for (const name of names) {
     try { results[name] = await readCollection(name); console.log("SUCCESS:",name,results[name].length,"records"); }
     catch (error) { results[name] = []; console.error("FAILED COLLECTION:",name,error.code,error.message); }
   }
   tripData = results.Trips; vehicleData = results.Vehicles; employeeData = results.Employees; userData = results.User; fuelData = results.Fuel;
+  billingData = results.Billing;
   driverData = userData.filter(u => String(val(u,["Role","role"],"")).toLowerCase() === "driver" && activeRecord(u)).map(u => ({...u,name:val(u,["Name","name","employeeName"],"Driver")}));
   populateCommonSelects();
   populateReportAndFuelFilters();
-  renderVehicleRegister(); renderEmployeeTable(); renderDriverTable(); renderUserTable(); renderTripTables(); renderFuelTable(); updateDashboardKpis();
+  renderVehicleRegister(); renderEmployeeTable(); renderDriverTable(); renderUserTable(); renderTripTables(); renderFuelTable(); renderBillingHistory(); updateDashboardKpis();
+}
+
+async function saveBillingRecord(event) {
+  event.preventDefault();
+  if(!currentUser||!isAdmin())return message("billingMessage","Only an administrator can update billing records.",true);
+  const account=$("billingAccount")?.value.trim();
+  const billingMonth=$("billingMonth")?.value;
+  const status=$("billingStatus")?.value||"Unpaid";
+  const paidDate=$("billingPaidDate")?.value||"";
+  const reference=$("billingReference")?.value.trim()||"";
+  if(!account||!/^\d{4}-\d{2}$/.test(billingMonth||""))return message("billingMessage","Enter a customer/account and billing month.",true);
+  const accountKey=encodeURIComponent(account.toLowerCase().trim());
+  const recordId=`${billingMonth}_${accountKey}`;
+  if(status==="Paid"&&!paidDate)return message("billingMessage","Enter the payment date for a paid billing record.",true);
+  try {
+    await setDoc(doc(db,COLLECTION.billing,recordId),{account,billingMonth,amount:3000,currency:"INR",status,paidDate:status==="Paid"?paidDate:"",reference,updatedAt:serverTimestamp(),updatedBy:currentUser.uid},{merge:true});
+    message("billingMessage",`₹3,000 billing record saved for ${billingMonth}.`);
+    await refreshAdminData();
+  } catch(error) {
+    console.error("BILLING SAVE ERROR",error);
+    message("billingMessage","Could not save billing record. Check Firebase access rules for the Billing collection.",true);
+  }
+}
+function renderBillingHistory() {
+  const body=$("billingHistoryBody"); if(!body)return;
+  const records=[...billingData].sort((a,b)=>String(b.billingMonth||"").localeCompare(String(a.billingMonth||""))||String(a.account||"").localeCompare(String(b.account||"")));
+  body.innerHTML=records.map(r=>`<tr><td>${esc(r.billingMonth||"")}</td><td>${esc(r.account||"")}</td><td>${esc((r.currency||"INR")==="INR"?"₹":"")}${esc(Number(r.amount||3000).toLocaleString("en-IN"))}</td><td><span class="pill ${r.status==="Paid"?"completed":"progress"}">${esc(r.status||"Unpaid")}</span></td><td>${esc(r.paidDate||"")}</td><td>${esc(r.reference||"")}</td><td>${esc(formatDate(r.updatedAt)||"")}</td></tr>`).join("")||`<tr><td colspan="7">No billing records found.</td></tr>`;
 }
 
 function setFilterOptions(id, values, firstLabel) {
