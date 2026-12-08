@@ -197,3 +197,7 @@
   clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;
 }
 input[list] { width:100%; }
+
+.report-filters{grid-template-columns:repeat(5,minmax(0,1fr)) auto}.fuel-register-filters label{display:flex;align-items:center;gap:5px;font-size:10px;color:#405047}.fuel-register-filters label input{min-width:135px}.fuel-register-filters select{min-width:135px}
+
+@media(max-width:760px){.report-filters{grid-template-columns:1fr 1fr}.report-filters #applyReport{grid-column:1/-1}.fuel-register-filters label{justify-content:space-between}}
